@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网盘</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #f5f6f8;
+    color: #1a1a2e;
+    min-height: 100vh;
+    padding: 40px 16px;
+  }
+  .container { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 28px; font-weight: 700; margin-bottom: 24px; text-align: center; }
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 20px;
+    background: #fff; padding: 6px; border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .tab {
+    flex: 1; padding: 10px; border: none; background: transparent;
+    border-radius: 8px; font-size: 15px; cursor: pointer;
+    color: #666; transition: all .2s;
+  }
+  .tab.active { background: #2563eb; color: #fff; }
+  .card {
+    background: #fff; border-radius: 14px; padding: 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06); margin-bottom: 16px;
+  }
+  label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: #444; }
+  input[type="password"], input[type="text"], input[type="file"] {
+    width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px;
+    font-size: 15px; margin-bottom: 16px; background: #fafafa;
+  }
+  input:focus { outline: none; border-color: #2563eb; background: #fff; }
+  .primary {
+    width: 100%; padding: 12px; background: #2563eb; color: #fff;
+    border: none; border-radius: 8px; font-size: 15px; font-weight: 500;
+    cursor: pointer; transition: background .2s;
+  }
+  .primary:hover { background: #1d4ed8; }
+  .primary:disabled { background: #93b4f5; cursor: not-allowed; }
+  .progress {
+    height: 6px; background: #e5e7eb; border-radius: 3px;
+    margin-top: 14px; overflow: hidden; display: none;
+  }
+  .progress.show { display: block; }
+  .progress-bar { height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+  .result {
+    margin-top: 20px; padding: 16px; background: #f0f9ff;
+    border-radius: 10px; border: 1px solid #bae6fd;
+  }
+  .result p { font-size: 14px; margin-bottom: 10px; color: #0369a1; }
+  .link-row { display: flex; gap: 8px; }
+  .link-row input {
+    flex: 1; margin: 0; font-family: ui-monospace, monospace; font-size: 13px;
+  }
+  .link-row button {
+    padding: 0 16px; background: #2563eb; color: #fff;
+    border: none; border-radius: 8px; cursor: pointer; font-size: 14px;
+  }
+  .file-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 0; border-bottom: 1px solid #f0f0f0;
+  }
+  .file-item:last-child { border-bottom: none; }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name {
+    font-weight: 500; font-size: 15px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .file-meta { font-size: 12px; color: #888; margin-top: 3px; }
+  .file-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .file-actions button {
+    padding: 6px 12px; font-size: 13px; border: 1px solid #ddd;
+    background: #fff; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .file-actions button:hover { background: #f5f5f5; }
+  .file-actions .danger { color: #dc2626; border-color: #fecaca; }
+  .file-actions .danger:hover { background: #fef2f2; }
+  .empty { text-align: center; padding: 40px 0; color: #999; font-size: 14px; }
+  .hint { font-size: 12px; color: #888; margin-top: -8px; margin-bottom: 16px; }
+
+  /* 删除确认弹窗 */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 100;
+  }
+  .modal-overlay[hidden] { display: none; }
+  .modal {
+    background: #fff; border-radius: 14px; padding: 24px;
+    width: 100%; max-width: 400px; box-shadow: 0 10px 40px rgba(0,0,0,.25);
+  }
+  .modal h3 { font-size: 18px; margin-bottom: 6px; }
+  .modal .modal-file {
+    font-size: 14px; color: #666; margin-bottom: 16px;
+    word-break: break-all;
+  }
+  .modal input { margin-bottom: 16px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-actions button {
+    padding: 10px 20px; border-radius: 8px; border: 1px solid #ddd;
+    background: #fff; cursor: pointer; font-size: 14px;
+  }
+  .modal-actions .btn-confirm {
+    background: #dc2626; color: #fff; border-color: #dc2626;
+  }
+  .modal-actions .btn-confirm:hover { background: #b91c1c; }
+  .modal-actions .btn-confirm:disabled { background: #f87171; border-color: #f87171; cursor: not-allowed; }
+
+  @media (max-width: 500px) {
+    body { padding: 20px 12px; }
+    .card { padding: 18px; }
+    .file-item { flex-wrap: wrap; }
+    .file-actions { width: 100%; justify-content: flex-end; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📦 网盘</h1>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="upload">上传文件</button>
+    <button class="tab" data-tab="manage">文件列表</button>
+  </div>
+
+  <!-- 上传 -->
+  <section id="view-upload">
+    <div class="card">
+      <label>上传密码</label>
+      <input type="password" id="uploadPassword" placeholder="请输入上传密码">
+
+      <label>选择文件</label>
+      <input type="file" id="fileInput">
+      <div class="hint">单个文件最大 25 MiB</div>
+
+      <button class="primary" id="uploadBtn">上传</button>
+
+      <div class="progress" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div id="uploadResult"></div>
+    </div>
+  </section>
+
+  <!-- 文件列表（公开，打开即加载） -->
+  <section id="view-manage" hidden>
+    <div class="card">
+      <div id="fileList"><div class="empty">加载中...</div></div>
+    </div>
+  </section>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div class="modal-overlay" id="deleteModal" hidden>
+  <div class="modal">
+    <h3>删除文件</h3>
+    <p class="modal-file" id="deleteFileName"></p>
+    <label>删除密码</label>
+    <input type="password" id="deletePassword" placeholder="请输入删除密码">
+    <div class="modal-actions">
+      <button type="button" id="cancelDelete">取消</button>
+      <button type="button" class="btn-confirm" id="confirmDelete">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var pendingDeleteId = null;
+  var pendingDeleteItem = null;
+
+  // ── Tab 切换 ──
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (t) {
+        t.classList.remove('active');
+      });
+      tab.classList.add('active');
+      var target = tab.dataset.tab;
+      document.getElementById('view-upload').hidden = target !== 'upload';
+      document.getElementById('view-manage').hidden = target !== 'manage';
+      if (target === 'manage') loadList();
+    });
+  });
+
+  // ── 恢复上传密码 ──
+  var savedUploadPw = sessionStorage.getItem('uploadPw');
+  if (savedUploadPw) document.getElementById('uploadPassword').value = savedUploadPw;
+
+  // ── 工具函数 ──
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  }
+  function formatDate(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0') + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' +
+      String(d.getMinutes()).padStart(2, '0');
+  }
+
+  // ── 上传 ──
+  var uploadBtn = document.getElementById('uploadBtn');
+  uploadBtn.addEventListener('click', function () {
+    var pw = document.getElementById('uploadPassword').value.trim();
+    var fileInput = document.getElementById('fileInput');
+    var file = fileInput.files[0];
+
+    if (!pw) return alert('请输入上传密码');
+    if (!file) return alert('请选择文件');
+    if (file.size > 25 * 1024 * 1024) return alert('文件超过 25 MiB 限制');
+
+    var fd = new FormData();
+    fd.append('file', file);
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.setRequestHeader('X-Upload-Password', pw);
+
+    var progressWrap = document.getElementById('progressWrap');
+    var progressBar = document.getElementById('progressBar');
+    progressWrap.classList.add('show');
+    progressBar.style.width = '0';
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = '上传中...';
+    document.getElementById('uploadResult').innerHTML = '';
+
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) {
+        progressBar.style.width = ((e.loaded / e.total) * 100).toFixed(1) + '%';
+      }
+    };
+
+    xhr.onload = function () {
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = '上传';
+      progressWrap.classList.remove('show');
+
+      if (xhr.status === 200) {
+        sessionStorage.setItem('uploadPw', pw);
+        var data = JSON.parse(xhr.responseText);
+        renderUploadResult(data);
+        fileInput.value = '';
+      } else {
+        var msg = '上传失败';
+        try { msg = JSON.parse(xhr.responseText).error || msg; } catch (e) {}
+        alert(msg);
+      }
+    };
+
+    xhr.onerror = function () {
+      uploadBtn.disabled = false;
+      uploadBtn.textContent = '上传';
+      progressWrap.classList.remove('show');
+      alert('网络错误');
+    };
+
+    xhr.send(fd);
+  });
+
+  function renderUploadResult(data) {
+    var el = document.getElementById('uploadResult');
+    el.innerHTML =
+      '<div class="result">' +
+        '<p>✅ 上传成功，分享链接如下：</p>' +
+        '<div class="link-row">' +
+          '<input type="text" readonly value="' + escapeHtml(data.url) + '">' +
+          '<button type="button" class="copy-result-btn">复制</button>' +
+        '</div>' +
+      '</div>';
+
+    el.querySelector('.copy-result-btn').addEventListener('click', function () {
+      var btn = this;
+      var input = btn.previousElementSibling;
+      input.select();
+      navigator.clipboard.writeText(input.value).then(function () {
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = '复制'; }, 1500);
+      }).catch(function () {
+        document.execCommand('copy');
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = '复制'; }, 1500);
+      });
+    });
+  }
+
+  // ── 文件列表（公开加载） ──
+  async function loadList() {
+    var el = document.getElementById('fileList');
+    el.innerHTML = '<div class="empty">加载中...</div>';
+    try {
+      var res = await fetch('/api/list');
+      if (!res.ok) throw new Error('bad status');
+      var data = await res.json();
+      renderList(data.files);
+    } catch (e) {
+      el.innerHTML = '<div class="empty">加载失败，请刷新重试</div>';
+    }
+  }
+
+  function renderList(files) {
+    var el = document.getElementById('fileList');
+
+    if (!files.length) {
+      el.innerHTML = '<div class="empty">还没有上传任何文件</div>';
+      return;
+    }
+
+    el.innerHTML = files.map(function (f) {
+      return (
+        '<div class="file-item" data-id="' + escapeHtml(f.id) + '">' +
+          '<div class="file-info">' +
+            '<div class="file-name" title="' + escapeHtml(f.name) + '">' +
+              escapeHtml(f.name) +
+            '</div>' +
+            '<div class="file-meta">' +
+              formatSize(f.size) + ' · ' + formatDate(f.uploadedAt) +
+            '</div>' +
+          '</div>' +
+          '<div class="file-actions">' +
+            '<button type="button" class="btn-copy" data-url="' +
+              escapeHtml(f.url) + '">复制链接</button>' +
+            '<button type="button" class="btn-delete danger">删除</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  // ── 列表事件：复制 / 打开删除弹窗 ──
+  document.getElementById('fileList').addEventListener('click', function (e) {
+    var copyBtn = e.target.closest('.btn-copy');
+    if (copyBtn) {
+      var url = copyBtn.dataset.url;
+      navigator.clipboard.writeText(url).then(function () {
+        copyBtn.textContent = '已复制';
+        setTimeout(function () { copyBtn.textContent = '复制链接'; }, 1500);
+      }).catch(function () {
+        alert('复制失败，请手动复制');
+      });
+      return;
+    }
+
+    var delBtn = e.target.closest('.btn-delete');
+    if (delBtn) {
+      var item = delBtn.closest('.file-item');
+      pendingDeleteId = item.dataset.id;
+      pendingDeleteItem = item;
+      document.getElementById('deleteFileName').textContent =
+        item.querySelector('.file-name').textContent;
+      var pwInput = document.getElementById('deletePassword');
+      pwInput.value = sessionStorage.getItem('deletePw') || '';
+      document.getElementById('deleteModal').hidden = false;
+      pwInput.focus();
+    }
+  });
+
+  // ── 删除弹窗 ──
+  function closeDeleteModal() {
+    document.getElementById('deleteModal').hidden = true;
+    document.getElementById('deletePassword').value = '';
+    pendingDeleteId = null;
+    pendingDeleteItem = null;
+  }
+
+  document.getElementById('cancelDelete').addEventListener('click', closeDeleteModal);
+
+  document.getElementById('deleteModal').addEventListener('click', function (e) {
+    if (e.target === this) closeDeleteModal();
+  });
+
+  document.getElementById('confirmDelete').addEventListener('click', async function () {
+    var pw = document.getElementById('deletePassword').value.trim();
+    if (!pw) return alert('请输入删除密码');
+
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = '删除中...';
+
+    try {
+      var res = await fetch('/api/delete/' + pendingDeleteId, {
+        method: 'DELETE',
+        headers: { 'X-Manage-Password': pw },
+      });
+
+      if (res.ok) {
+        sessionStorage.setItem('deletePw', pw);
+        var item = pendingDeleteItem;
+        closeDeleteModal();
+        item.remove();
+        var list = document.getElementById('fileList');
+        if (!list.children.length) {
+          list.innerHTML = '<div class="empty">还没有上传任何文件</div>';
+        }
+      } else if (res.status === 401) {
+        alert('删除密码错误');
+      } else {
+        alert('删除失败');
+      }
+    } catch (e) {
+      alert('网络错误');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '确认删除';
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+name = "netdisk"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "NETDISK_KV"
+id = "2cd14a2127344cfcb18bb8865c0848af"
