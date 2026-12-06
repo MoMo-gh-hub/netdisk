@@ -26,11 +26,11 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           secrets: |
             UPSTASH_REDIS_URL
-            UPSTASH_REDIS_REST_TOKEN
+            UPSTASH_REDIS_TOKEN
             UPLOAD_PASSWORD
             MANAGE_PASSWORD
         env:
           UPSTASH_REDIS_URL: ${{ secrets.UPSTASH_REDIS_URL }}
-          UPSTASH_REDIS_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          UPSTASH_REDIS_TOKEN: ${{ secrets.UPSTASH_REDIS_TOKEN }}
           UPLOAD_PASSWORD: ${{ secrets.UPLOAD_PASSWORD }}
           MANAGE_PASSWORD: ${{ secrets.MANAGE_PASSWORD }}
