@@ -3,6 +3,7 @@ import PAGE from "./page.html";
 
 const PREFIX = "netdisk:";
 const MAX_SIZE = 25 * 1024 * 1024;
+const STORAGE_TOTAL = 1024 * 1024 * 1024; // 1 GB，免费版 KV 单命名空间上限
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -94,6 +95,23 @@ export default {
         .sort((a, b) => b.uploadedAt - a.uploadedAt);
 
       return json({ files });
+    }
+
+    // 存储统计（公开，无需密码）
+    if (request.method === "GET" && path === "/api/stats") {
+      const ids = await redis.smembers(`${PREFIX}index`);
+      let used = 0;
+
+      if (ids && ids.length > 0) {
+        const pipeline = redis.pipeline();
+        ids.forEach((id) => pipeline.hget(`${PREFIX}file:${id}`, "size"));
+        const sizes = await pipeline.exec();
+        for (const s of sizes) {
+          used += Number(s) || 0;
+        }
+      }
+
+      return json({ used, total: STORAGE_TOTAL });
     }
 
     // 删除（需管理密码，仅此操作需要）

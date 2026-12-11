@@ -15,7 +15,48 @@
     padding: 40px 16px;
   }
   .container { max-width: 680px; margin: 0 auto; }
-  h1 { font-size: 28px; font-weight: 700; margin-bottom: 24px; text-align: center; }
+  h1 { font-size: 28px; font-weight: 700; margin-bottom: 12px; text-align: center; }
+
+  /* 存储条 */
+  .storage-bar {
+    background: #fff;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  }
+  .storage-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .storage-used { font-weight: 600; color: #333; }
+  .storage-total { color: #888; }
+  .storage-percent { font-weight: 600; }
+  .storage-track {
+    height: 8px;
+    background: #eef0f3;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .storage-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 4px;
+    transition: width .4s ease, background .4s ease;
+    background: #10b981;
+  }
+  .storage-fill.warn { background: #f59e0b; }
+  .storage-fill.danger { background: #ef4444; }
+  .storage-hint {
+    font-size: 12px;
+    color: #999;
+    margin-top: 6px;
+    text-align: right;
+  }
+
   .tabs {
     display: flex; gap: 8px; margin-bottom: 20px;
     background: #fff; padding: 6px; border-radius: 12px;
@@ -127,6 +168,21 @@
 <div class="container">
   <h1>📦 网盘</h1>
 
+  <!-- 存储条 -->
+  <div class="storage-bar">
+    <div class="storage-header">
+      <span>
+        <span class="storage-used" id="storageUsed">已用 --</span>
+        <span class="storage-total" id="storageTotal"> / --</span>
+      </span>
+      <span class="storage-percent" id="storagePercent">--</span>
+    </div>
+    <div class="storage-track">
+      <div class="storage-fill" id="storageFill"></div>
+    </div>
+    <div class="storage-hint" id="storageHint">剩余 --</div>
+  </div>
+
   <div class="tabs">
     <button class="tab active" data-tab="upload">上传文件</button>
     <button class="tab" data-tab="manage">文件列表</button>
@@ -176,6 +232,65 @@
   var pendingDeleteId = null;
   var pendingDeleteItem = null;
 
+  // ── 工具函数 ──
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  }
+  function formatDate(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0') + ' ' +
+      String(d.getHours()).padStart(2, '0') + ':' +
+      String(d.getMinutes()).padStart(2, '0');
+  }
+
+  // ── 存储条 ──
+  async function loadStats() {
+    try {
+      var res = await fetch('/api/stats');
+      if (!res.ok) throw new Error('bad status');
+      var data = await res.json();
+      renderStats(data.used, data.total);
+    } catch (e) {
+      document.getElementById('storageUsed').textContent = '存储信息加载失败';
+      document.getElementById('storageTotal').textContent = '';
+      document.getElementById('storagePercent').textContent = '';
+      document.getElementById('storageHint').textContent = '';
+    }
+  }
+
+  function renderStats(used, total) {
+    var pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;
+    var remaining = Math.max(total - used, 0);
+
+    document.getElementById('storageUsed').textContent = '已用 ' + formatSize(used);
+    document.getElementById('storageTotal').textContent = ' / ' + formatSize(total);
+    document.getElementById('storagePercent').textContent = pct.toFixed(1) + '%';
+    document.getElementById('storageHint').textContent = '剩余 ' + formatSize(remaining);
+
+    var fill = document.getElementById('storageFill');
+    fill.style.width = pct + '%';
+    fill.classList.remove('warn', 'danger');
+    if (pct >= 80) {
+      fill.classList.add('danger');
+    } else if (pct >= 50) {
+      fill.classList.add('warn');
+    }
+
+    var percentEl = document.getElementById('storagePercent');
+    percentEl.style.color = pct >= 80 ? '#ef4444' : pct >= 50 ? '#f59e0b' : '#10b981';
+  }
+
+  // ── Tab 切换 ──
   document.querySelectorAll('.tab').forEach(function (tab) {
     tab.addEventListener('click', function () {
       document.querySelectorAll('.tab').forEach(function (t) {
@@ -192,25 +307,7 @@
   var savedUploadPw = sessionStorage.getItem('uploadPw');
   if (savedUploadPw) document.getElementById('uploadPassword').value = savedUploadPw;
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  function formatSize(bytes) {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / 1024 / 1024).toFixed(1) + ' MB';
-  }
-  function formatDate(ts) {
-    var d = new Date(ts);
-    return d.getFullYear() + '-' +
-      String(d.getMonth() + 1).padStart(2, '0') + '-' +
-      String(d.getDate()).padStart(2, '0') + ' ' +
-      String(d.getHours()).padStart(2, '0') + ':' +
-      String(d.getMinutes()).padStart(2, '0');
-  }
-
+  // ── 上传 ──
   var uploadBtn = document.getElementById('uploadBtn');
   uploadBtn.addEventListener('click', function () {
     var pw = document.getElementById('uploadPassword').value.trim();
@@ -252,6 +349,7 @@
         var data = JSON.parse(xhr.responseText);
         renderUploadResult(data);
         fileInput.value = '';
+        loadStats(); // 上传成功后刷新存储条
       } else {
         var msg = '上传失败';
         try { msg = JSON.parse(xhr.responseText).error || msg; } catch (e) {}
@@ -295,6 +393,7 @@
     });
   }
 
+  // ── 列表 ──
   async function loadList() {
     var el = document.getElementById('fileList');
     el.innerHTML = '<div class="empty">加载中...</div>';
@@ -365,6 +464,7 @@
     }
   });
 
+  // ── 删除弹窗 ──
   function closeDeleteModal() {
     document.getElementById('deleteModal').hidden = true;
     document.getElementById('deletePassword').value = '';
@@ -401,6 +501,7 @@
         if (!list.children.length) {
           list.innerHTML = '<div class="empty">还没有上传任何文件</div>';
         }
+        loadStats(); // 删除成功后刷新存储条
       } else if (res.status === 401) {
         alert('删除密码错误');
       } else {
@@ -413,6 +514,9 @@
       btn.textContent = '确认删除';
     }
   });
+
+  // ── 页面加载时拉取统计 ──
+  loadStats();
 })();
 </script>
 </body>
