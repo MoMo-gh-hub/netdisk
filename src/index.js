@@ -3,7 +3,7 @@ import PAGE from "./page.html";
 
 const PREFIX = "netdisk:";
 const MAX_SIZE = 25 * 1024 * 1024;
-const STORAGE_TOTAL = 1024 * 1024 * 1024; // 1 GB，免费版 KV 单命名空间上限
+const STORAGE_TOTAL = 1024 * 1024 * 1024; // 1 GB
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -28,6 +28,14 @@ export default {
       return new Response(PAGE, {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
+    }
+
+    // 校验上传密码（轻量，不传文件）
+    if (request.method === "POST" && path === "/api/verify-upload-password") {
+      if (request.headers.get("X-Upload-Password") !== env.UPLOAD_PASSWORD) {
+        return json({ ok: false, error: "上传密码错误" }, 401);
+      }
+      return json({ ok: true });
     }
 
     // 上传（需上传密码）
@@ -70,7 +78,7 @@ export default {
       });
     }
 
-    // 文件列表（公开，无需密码）
+    // 文件列表（公开）
     if (request.method === "GET" && path === "/api/list") {
       const ids = await redis.smembers(`${PREFIX}index`);
       if (!ids || ids.length === 0) return json({ files: [] });
@@ -97,7 +105,7 @@ export default {
       return json({ files });
     }
 
-    // 存储统计（公开，无需密码）
+    // 存储统计（公开）
     if (request.method === "GET" && path === "/api/stats") {
       const ids = await redis.smembers(`${PREFIX}index`);
       let used = 0;
@@ -114,7 +122,7 @@ export default {
       return json({ used, total: STORAGE_TOTAL });
     }
 
-    // 删除（需管理密码，仅此操作需要）
+    // 删除（需管理密码）
     if (
       request.method === "DELETE" &&
       parts[0] === "api" &&
@@ -132,7 +140,7 @@ export default {
       return json({ deleted: id });
     }
 
-    // 下载（公开，无密码）
+    // 下载（公开）
     if (request.method === "GET" && parts[0] === "f" && parts.length >= 3) {
       const id = parts[1];
       const { value, metadata } = await env.NETDISK_KV.getWithMetadata(id, {
